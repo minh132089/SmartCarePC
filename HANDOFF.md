@@ -205,6 +205,17 @@ Tài liệu kỹ thuật: `docs/maintenance-implementation.md` (mục Email remi
 8. Phiên phụ "Thêm luật đánh giá sức khoẻ máy vào app khay" thêm kết luận tổng 3 mức và 5 luật mới cho app (nhánh
    `claude/sharp-dhawan-68ab27`). Đã chạy lại `dotnet test` ở phiên chính: 125/125 qua.
 
+9. Deploy để Minh thử trên Windows (28/11 tối): web bản `1c39586` lên `smartcarepc.pages.dev` (chép `dist` vào
+   `~/smartcarepc-pages/site/dist` trên laptop Linux `192.168.2.17` rồi `wrangler pages deploy`, bản cũ ở `dist.bak-20261128-1907`).
+   Đã thấy đúng file JS mới, `/api` 200, `/download/helper` 302 sang GitHub. Backend mới chép sẵn ở
+   `~/smartcarepc-deploy/backend-1c39586.jar`, Minh đã chạy `install-backend.sh` bằng sudo lúc 19:15 (bản cũ ở
+   `/opt/smartcarepc/backend.jar.bak-20261128-1915`, đã thêm `EMAIL_PROOF_SECRET` ngẫu nhiên và dòng `MAIL_USERNAME` / `MAIL_PASSWORD`
+   trống vào `/etc/smartcarepc/backend.env`). Tunnel đổi địa chỉ khi backend khởi động lại, `smartcarepc-pages-sync` tự trỏ lại sau
+   khoảng 1 phút. Đã thấy `/api/reminders/email/available` trả `{"available":false}` qua web công khai (chưa có Gmail).
+   App Windows build ở `.claude/worktrees/sharp-dhawan-68ab27/desktop-agent/publish/win-x64/SmartCarePCHelper.exe` (74 MB, chưa có bộ cài),
+   đã tải lên GitHub Releases bản thử `helper-test-20261128` (đánh dấu latest), kèm bản trùng tên `SmartCarePCHelper-Setup.exe`
+   để `/download/helper` tải được. Đã thử tải trọn 74 MB qua link của web. Khi có bộ cài Inno Setup thì thay file Setup.
+
 Kiểm tra cuối: `npx tsc -b`, `npx oxlint src` (không thêm cảnh báo), `npm run build` qua. `cd backend && sh mvnw test` 444 test, chỉ
 2 test cần MySQL fail trên Mac như trước. Đã chạy thử trọn luồng email trên máy với backend H2 trong bộ nhớ và máy chủ SMTP giả:
 bật, xác nhận, nhận thư nhắc, mở link vào đúng bài, web gửi ngày mới, huỷ, người dùng Google bật ngay. Chưa gửi thư Gmail thật.
