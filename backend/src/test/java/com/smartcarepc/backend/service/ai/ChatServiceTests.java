@@ -2818,6 +2818,62 @@ class ChatServiceTests {
     }
 
     @Test
+    void hangKieuGameVaMayVanPhongThuan() {
+        assertThat(ChatService.flashy("Vỏ máy tính Zotac Gaming ALLOY MATX Black")).isTrue();
+        assertThat(ChatService.flashy("Tản nhiệt khí CPU JONSBO CR-1200E RGB BLACK")).isTrue();
+        assertThat(ChatService.flashy("Vỏ Xigmatek NYX 3F ARGB")).isTrue();
+        assertThat(ChatService.flashy("Vỏ case MIK mATX kính cường lực")).isTrue();
+        assertThat(ChatService.flashy("Vỏ máy tính EDRA ECS1105 Micro-ATX")).isFalse();
+        assertThat(ChatService.flashy("Tản nhiệt khí ID-COOLING SE-903-XT Basic")).isFalse();
+        assertThat(ChatService.plainOffice(new ChatService.Needs(8, 256, null, true, false))).isTrue();
+        // Người dùng đòi vỏ kính, hoặc máy văn phòng kèm chơi game / làm đồ hoạ: giữ nguyên lựa chọn
+        assertThat(ChatService.plainOffice(new ChatService.Needs(8, 256, null, true, true))).isFalse();
+        assertThat(ChatService.plainOffice(new ChatService.Needs(16, 512, null, true, false, false, false, null, false, false, true))).isFalse();
+        assertThat(ChatService.plainOffice(new ChatService.Needs(16, 512, null, true, false, false, false, null, false, true, false))).isFalse();
+        assertThat(ChatService.plainOffice(new ChatService.Needs(16, 512, 8))).isFalse();
+        assertThat(ChatService.plainOffice(null)).isFalse();
+    }
+
+    /** Ca thật 01/12: máy văn phòng lấy vỏ Zotac Gaming 890 nghìn và tản RGB, trong khi vỏ Micro-ATX thường 290 nghìn cùng cỡ */
+    @ParameterizedTest
+    @ValueSource(strings = { "CPU Intel Core i5 12400F Tray", "CPU Intel Core i3 12100 Box (Socket 1700/ 4 Cores)" })
+    void mayVanPhongDoiVoVaTanKieuGameSangHangThuong(String cpuTitle) {
+        when(compatibility.check(any())).thenReturn(new CompatibilityResponse(true, List.of(), List.of()));
+        var cpu = part("cpu_std", "cpu", "CPU");
+        var pcCase = part("case_compact_tower", "case", "Compact tower");
+        var cooler = part("tower_air_155", "cooler", "Tản khí");
+        when(components.findByCode("cpu_std")).thenReturn(cpu);
+        when(components.findByCode("case_compact_tower")).thenReturn(pcCase);
+        when(components.findByCode("tower_air_155")).thenReturn(cooler);
+        when(components.findAll(null)).thenReturn(List.of(cpu, pcCase, cooler));
+        when(builds.findByCode("compact_tower")).thenReturn(new PcBuildResponse(1L, "compact_tower", "Compact tower", "", BuildType.PRESET, null,
+                List.of(new PcBuildResponse.Item(1, cooler))));
+        when(search.enabled()).thenReturn(true);
+        var found = List.of(
+                new ProductSearch.Product(cpuTitle, "A", 2_900_000L, "https://a.vn/cpu", null),
+                new ProductSearch.Product("Vỏ máy tính Zotac Gaming ALLOY MATX Black", "A", 890_000L, "https://a.vn/zotac", null),
+                new ProductSearch.Product("Tản nhiệt khí CPU JONSBO CR-1200E RGB BLACK", "A", 279_000L, "https://a.vn/cr1200e", null),
+                new ProductSearch.Product("Vỏ máy tính EDRA ECS1105 Micro-ATX", "A", 290_000L, "https://a.vn/edra", null),
+                // Rẻ hơn nhưng vẫn kiểu game: không lấy
+                new ProductSearch.Product("Vỏ Xigmatek Gaming X mATX RGB", "A", 250_000L, "https://a.vn/xig", null),
+                new ProductSearch.Product("Tản nhiệt khí Jonsbo CR-1200 RGB Đen", "A", 189_000L, "https://a.vn/cr1200", null),
+                new ProductSearch.Product("Tản nhiệt khí ID-COOLING SE-903-XT Basic", "A", 199_000L, "https://a.vn/se903", null));
+        when(search.search(any())).thenReturn(found);
+        for (var p : found) when(search.offer(p.url())).thenReturn(new com.smartcarepc.backend.service.price.Offer(p.title(), "A", p.priceVnd(), null, p.url(), null, true, 36, java.time.Instant.now()));
+        when(search.directLink(any(), any(), any())).thenAnswer(inv -> inv.getArgument(2));
+        reply(toolCall("s", "search_products", "{\"query\":\"parts\"}"), toolCall("p", "propose_build", """
+                {"tier":"balanced","budget_vnd":20000000,"items":[{"code":"cpu_std","product_id":"s1-1"},{"code":"case_compact_tower","product_id":"s1-2"},{"code":"tower_air_155","product_id":"s1-3"}]}
+                """), answer("Xong."), answer("Xong."));
+        var res = service.reply(new ChatRequest(List.of(new Message("user", "Máy văn phòng làm Word Excel, ngân sách 20 triệu")), null, null, "advice"));
+        assertThat(res.build()).isNotNull();
+        var names = res.build().items().stream().map(Line::productName).toList();
+        assertThat(names).contains("Case EDRA ECS1105 Micro-ATX").noneMatch(ChatService::flashy);
+        // CPU Box có quạt kèm: bỏ tản rời; CPU Tray: giữ tản nhưng đổi sang tản thường
+        if (cpuTitle.contains("Box")) assertThat(names).hasSize(2).noneMatch(n -> n.toLowerCase().contains("cooler"));
+        else assertThat(names).contains("Air cooler ID-COOLING SE-903-XT Basic");
+    }
+
+    @Test
     void cpuBoxIntelKemQuatTan() {
         assertThat(ChatService.stockCooler("CPU Intel Core i3 12100 Box (Socket 1700/ 4 Cores)")).isTrue();
         assertThat(ChatService.stockCooler("CPU Intel Core i5-14600K Box")).isFalse();

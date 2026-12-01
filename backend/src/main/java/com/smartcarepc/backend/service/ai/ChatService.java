@@ -1064,6 +1064,8 @@ public class ChatService {
             return false;
         };
         Checked c = normalized(withPagePrices(withLinkedPicks(base, tier, cap)), aiTitles);
+        // Máy học / văn phòng: bỏ tản rời khi CPU có quạt kèm, đổi vỏ / tản kiểu gaming, RGB, kính sang hàng thường cùng cỡ
+        c = plainForOffice(c, tier, cap, needs, aiTitles, notes);
         c = normalized(withPagePrices(cpuForBoard(c, notes)), aiTitles);
         c = boardForMissingMini(c, cap, notes);
         // Bo / RAM lệch DDR thì sửa trước (chạy cả khi dưới trần); RAM / SSD dưới mức nhu cầu thì nâng lên nếu còn chỗ
@@ -1781,7 +1783,47 @@ public class ChatService {
      * CPU Intel bản Box (có quạt tản kèm) mà phương án còn vượt trần: bỏ dòng tản khí mua thêm, dùng quạt kèm CPU (mô
      * hình 3D ghi chú bỏ bước lắp tản rời). Không đụng tản nước / vỏ có mẫu tản nước.
      */
+    /** Máy học / văn phòng thuần: không chơi game, không làm đồ hoạ, không học AI, không đòi vỏ kính */
+    static boolean plainOffice(Needs needs) {
+        return needs != null && needs.office() && !needs.glass() && !needs.game() && !needs.creator() && !needs.cuda();
+    }
+
+    private static final java.util.regex.Pattern FLASHY = java.util.regex.Pattern.compile("(?U)\\b(gaming|rgb|argb|led)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE | java.util.regex.Pattern.UNICODE_CHARACTER_CLASS);
+
+    /** Hàng kiểu máy game: tên có Gaming, RGB, ARGB, LED, hoặc vỏ kính */
+    static boolean flashy(String title) {
+        return title != null && (FLASHY.matcher(title).find() || glass(title));
+    }
+
+    /**
+     * Ca thật 01/12: máy văn phòng 20 triệu, Phù hợp và Nâng cấp lấy vỏ "Zotac Gaming ALLOY MATX" 890 nghìn và tản
+     * "JONSBO CR-1200E RGB", trong khi vỏ Micro-ATX thường 290 nghìn vẫn cùng cỡ. Máy học / văn phòng: CPU Intel Box có
+     * quạt kèm thì bỏ tản rời; vỏ và tản còn lại mà kiểu gaming / RGB / kính thì đổi sang món thường rẻ hơn cùng thông số
+     * (cùng điều kiện lắp như phương án Rẻ). Không tìm được món thường thì giữ món cũ.
+     */
+    private Checked plainForOffice(Checked c, String tier, Long cap, Needs needs, Map<String, String> aiTitles, List<String> notes) {
+        if (!plainOffice(needs)) return c;
+        c = withoutExtraCooler(c, notes, "Máy văn phòng");
+        var targets = c.picks().entrySet().stream()
+                .filter(e -> e.getValue() != null && flashy(e.getValue().title()))
+                .filter(e -> "case".equals(categoryOf(e.getKey())) || "tower_air_155".equals(e.getKey()) || "low_profile_47".equals(e.getKey()))
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        if (targets.isEmpty()) return c;
+        Map<String, ProductSearch.Product> picks = new LinkedHashMap<>(c.picks());
+        Map<String, CompletableFuture<String>> links = new LinkedHashMap<>(c.links());
+        var swaps = cheapen(c.request(), c.details(), picks, links, c.siblings(), targets, p -> !flashy(p.title()), "Máy văn phòng");
+        if (swaps.isEmpty()) return c;
+        notes.add("Study / office PC: replaced gaming-style or RGB parts with plain ones of the same size");
+        return normalized(withPagePrices(withLinkedPicks(new Checked(c.request(), c.result(), c.details(), c.summary(), c.budgetVnd(),
+                picks, links, c.siblings()), tier, cap)), aiTitles);
+    }
+
     private Checked withoutExtraCooler(Checked c, List<String> notes) {
+        return withoutExtraCooler(c, notes, "Vượt trần");
+    }
+
+    private Checked withoutExtraCooler(Checked c, List<String> notes, String why) {
         String cpu = productTitles(c.picks()).get("cpu");
         if (!stockCooler(cpu)) return c;
         var drop = c.request().items().stream()
@@ -1795,7 +1837,7 @@ public class ChatService {
             links.remove(i.code());
             details.remove(i.code());
         });
-        log.info("Vượt trần: bỏ tản rời {}, dùng quạt kèm CPU \"{}\"", drop.stream().map(BuildCheckRequest.Item::code).toList(), cpu);
+        log.info("{}: bỏ tản rời {}, dùng quạt kèm CPU \"{}\"", why, drop.stream().map(BuildCheckRequest.Item::code).toList(), cpu);
         notes.add("Removed the separate cooler; use the cooler included with the boxed CPU");
         return new Checked(new BuildCheckRequest(c.request().items().stream().filter(i -> !drop.contains(i)).toList()), c.result(),
                 details, c.summary(), c.budgetVnd(), picks, links, c.siblings());
@@ -3654,10 +3696,19 @@ public class ChatService {
     private List<Map<String, Object>> cheapen(BuildCheckRequest req, Map<String, Map<String, Object>> details,
             Map<String, ProductSearch.Product> picks, Map<String, CompletableFuture<String>> links,
             Map<String, List<ProductSearch.Product>> siblings) {
+        return cheapen(req, details, picks, links, siblings, null, p -> true, "Phương án Rẻ");
+    }
+
+    /** only: chỉ đổi các mã này (null là mọi món); keep: món thay vào phải thoả thêm điều kiện này; why: nhãn trong nhật ký */
+    private List<Map<String, Object>> cheapen(BuildCheckRequest req, Map<String, Map<String, Object>> details,
+            Map<String, ProductSearch.Product> picks, Map<String, CompletableFuture<String>> links,
+            Map<String, List<ProductSearch.Product>> siblings, java.util.Set<String> only,
+            java.util.function.Predicate<ProductSearch.Product> keep, String why) {
         List<Map<String, Object>> swaps = new ArrayList<>();
         boolean noGpu = req.items().stream().noneMatch(i -> "gpu".equals(categoryOf(i.code())));
         Map<String, CompletableFuture<ProductSearch.Product>> found = new LinkedHashMap<>();
         for (String code : List.copyOf(picks.keySet())) {
+            if (only != null && !only.contains(code)) continue;
             String category = categoryOf(code);
             if (category == null) continue;
             var now = picks.get(code);
@@ -3675,7 +3726,7 @@ public class ChatService {
                         log.debug("Tìm thêm \"{}\" lỗi: {}", q, e.getMessage());
                     }
                 }
-                return cheaperLinked(category, now, group, isKit, true, noGpu, c -> swapOk(code, c, picks) && cudaOk(details, code, c) && glassOk(details, code, c) && slotsOk(req, code, c), vramMin);
+                return cheaperLinked(category, now, group, isKit, true, noGpu, c -> keep.test(c) && swapOk(code, c, picks) && cudaOk(details, code, c) && glassOk(details, code, c) && slotsOk(req, code, c), vramMin);
             }));
         }
         for (var f : found.entrySet()) {
@@ -3691,7 +3742,7 @@ public class ChatService {
             m.put("to", better.title() + " (" + better.priceVnd() + ")");
             swaps.add(m);
         }
-        if (!swaps.isEmpty()) log.info("Phương án Rẻ: code đổi {} món sang hàng rẻ hơn cùng thông số: {}", swaps.size(), swaps);
+        if (!swaps.isEmpty()) log.info("{}: code đổi {} món sang hàng rẻ hơn cùng thông số: {}", why, swaps.size(), swaps);
         return swaps;
     }
 
