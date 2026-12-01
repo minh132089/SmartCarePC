@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mở website SmartCare PC trên localhost kèm terminal theo dõi, dùng backend thật của nhóm.
+# Muốn dùng backend khác: activity-flow --backend http://localhost:8083
+exec node "$(dirname "$(readlink -f "$0")")/start.mjs" --open --backend https://smartcarepc.pages.dev "$@"

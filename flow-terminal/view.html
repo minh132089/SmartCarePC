@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartCare PC flow</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #191c23; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="screen" role="img" aria-label="Live activity flow"></canvas>
+<script>
+  // Vẽ từng ô chữ lên canvas: khung thẳng hàng với mọi font trên máy
+  const canvas = document.getElementById('screen')
+  const ctx = canvas.getContext('2d')
+  const FONT = '"IBM Plex Mono", "JetBrains Mono", "JetBrainsMono Nerd Font Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace'
+  const rows = []
+  let cw, ch, size
+
+  // Mỗi nét khung: các nhánh từ tâm ô (l, r, u, d)
+  const LINES = { '─': 'lr', '│': 'ud', '┌': 'rd', '┐': 'ld', '└': 'ru', '┘': 'lu', '┼': 'lrud', '┤': 'lud', '├': 'rud', '┬': 'lrd', '┴': 'lru' }
+  const HEAVY = { '━': 'lr', '┃': 'ud', '┏': 'rd', '┓': 'ld', '┗': 'ru', '┛': 'lu' }
+  // Nét chéo của ô quyết định, toạ độ 0..1 trong ô
+  const STROKES = { '<': [[1, 0], [0, 0.5], [1, 1]], '>': [[0, 0], [1, 0.5], [0, 1]] }
+  const DIAG = { '╱─': [[0, 1], [1, 0.5]], '─╲': [[0, 0.5], [1, 1]], '╲─': [[0, 0], [1, 0.5]], '─╱': [[0, 0.5], [1, 0]] }
+  // Bo góc: điểm nối và tâm cung
+  const ROUND = { '╭': [1, 1], '╮': [0, 1], '╰': [1, 0], '╯': [0, 0] }
+  const ARROWS = { '►': [[0.1, 0.3], [1, 0.5], [0.1, 0.7]], '◄': [[0.9, 0.3], [0, 0.5], [0.9, 0.7]], '▼': [[0, 0.25], [1, 0.25], [0.5, 0.85]], '▲': [[0, 0.75], [1, 0.75], [0.5, 0.15]] }
+
+  function layout() {
+    const cols = rows.reduce((n, r) => Math.max(n, r.reduce((m, p) => m + [...p[0]].length, 0)), 1)
+    const dpr = devicePixelRatio || 1
+    const ratio = 1.7, tall = Math.floor((innerHeight - 24) * dpr / rows.length)
+    cw = Math.max(4, Math.floor(Math.min((innerWidth - 32) * dpr / cols, (innerHeight - 24) * dpr / rows.length / ratio)))
+    ch = Math.max(8, Math.min(Math.round(cw * 2), tall))
+    ctx.font = '100px ' + FONT
+    size = (cw / ctx.measureText('0').width) * 100
+    canvas.width = cw * cols
+    canvas.height = ch * rows.length
+    canvas.style.width = canvas.width / dpr + 'px'
+    canvas.style.height = canvas.height / dpr + 'px'
+    rows.forEach((_, y) => paint(y))
+  }
+
+  function paint(y) {
+    const top = y * ch
+    ctx.fillStyle = '#191c23'
+    ctx.fillRect(0, top, canvas.width, ch)
+    const lw = Math.max(1, Math.round(cw / 8))
+    let x = 0
+    for (const [text, fg, bold, bg] of rows[y]) {
+      const n = [...text].length
+      if (bg) { ctx.fillStyle = bg; ctx.fillRect(x * cw, top, n * cw, ch) }
+      ctx.fillStyle = fg || '#c4c6cb'
+      ctx.font = (bold ? '700 ' : '') + size + 'px ' + FONT
+      ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      // Cạnh hình thoi: trên canvas vẽ như nét ngang
+      const chars = [...text.replace(/[▔▁]/g, '─')]
+      for (let j = 0; j < chars.length; j++) {
+        const c = chars[j]
+        const X = x++ * cw
+        if (c === ' ') continue
+        const mx = X + Math.floor((cw - lw) / 2), my = top + Math.floor((ch - lw) / 2)
+        const poly = STROKES[c] || ARROWS[c] || ((c === '╱' || c === '╲') && (chars[j + 1] === '─' ? DIAG[c + '─'] : DIAG['─' + c]))
+        if (ROUND[c]) {
+          const [rx, ry] = ROUND[c]
+          ctx.beginPath()
+          ctx.moveTo(X + cw / 2, top + ry * ch)
+          ctx.quadraticCurveTo(X + cw / 2, top + ch / 2, X + rx * cw, top + ch / 2)
+          ctx.strokeStyle = fg; ctx.lineWidth = bold ? lw * 2 : lw; ctx.stroke()
+          continue
+        }
+        if (poly) {
+          ctx.beginPath()
+          poly.forEach(([px, py], i) => ctx[i ? 'lineTo' : 'moveTo'](X + px * cw, top + py * ch))
+          if (ARROWS[c]) {
+            ctx.fill()
+            // Thân mũi tên
+            if (c === '▼') ctx.fillRect(mx, top, lw, ch * 0.4)
+            if (c === '▲') ctx.fillRect(mx, top + ch * 0.6, lw, ch * 0.4)
+            if (c === '►') ctx.fillRect(X, my, cw * 0.3, lw)
+            if (c === '◄') ctx.fillRect(X + cw * 0.7, my, cw * 0.3, lw)
+          }
+          else { ctx.strokeStyle = fg; ctx.lineWidth = bold ? lw * 2 : lw; ctx.stroke() }
+        } else if (LINES[c] || HEAVY[c]) {
+          const k = LINES[c] || HEAVY[c], T = HEAVY[c] ? lw * 2 : lw
+          const ax = X + Math.floor((cw - T) / 2), ay = top + Math.floor((ch - T) / 2)
+          if (k.includes('l')) ctx.fillRect(X, ay, ax - X + T, T)
+          if (k.includes('r')) ctx.fillRect(ax, ay, X + cw - ax, T)
+          if (k.includes('u')) ctx.fillRect(ax, top, T, ay - top + T)
+          if (k.includes('d')) ctx.fillRect(ax, ay, T, top + ch - ay)
+        } else if (c === '═') {
+          ctx.fillRect(X, my - lw * 2, cw, lw); ctx.fillRect(X, my + lw * 2, cw, lw)
+        } else if (c === '┆') {
+          const s = ch / 3
+          for (let i = 0; i < 3; i++) ctx.fillRect(mx, Math.round(top + i * s + s * 0.2), lw, Math.round(s * 0.6))
+        } else if (c === '╌') {
+          const s = cw / 2
+          for (let i = 0; i < 2; i++) ctx.fillRect(Math.round(X + i * s + s * 0.2), my, Math.max(1, Math.round(s * 0.6)), lw)
+        } else if (c === '█' || c === '░' || c === '▒') {
+          ctx.globalAlpha = c === '█' ? 1 : c === '▒' ? 0.7 : 0.35
+          ctx.fillRect(X, top + Math.round(ch * 0.12), cw, Math.round(ch * 0.76))
+          ctx.globalAlpha = 1
+        } else ctx.fillText(c, X + cw / 2, top + ch * 0.52)
+      }
+    }
+  }
+
+  addEventListener('resize', () => rows.length && layout())
+  new EventSource('/__flow/frames').onmessage = (e) => {
+    const before = rows.length
+    const changed = JSON.parse(e.data)
+    for (const [y, parts] of changed) rows[y] = parts
+    if (rows.length !== before) layout()
+    else for (const [y] of changed) paint(y)
+  }
+</script>
+</body>
+</html>
