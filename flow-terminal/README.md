@@ -8,6 +8,19 @@ npm ci
 ./flow-terminal/activity-flow
 ```
 
+Windows (cần Node.js 22.12 trở lên): bấm đúp `flow-terminal\activity-flow.cmd`, hoặc gõ trong thư mục dự án
+
+```bat
+flow-terminal\activity-flow.cmd
+```
+
+Lần đầu file tự chạy `npm ci`. Nên mở bằng Windows Terminal (có sẵn trên Windows 11) cho đủ ký tự và màu. Cửa sổ nhỏ hơn
+96 x 53 ô thì bấm `Ctrl -` cho chữ nhỏ lại, hoặc mở sẵn đúng cỡ:
+
+```bat
+wt --size 100,56 -d . cmd /c flow-terminal\activity-flow.cmd
+```
+
 - Web: http://localhost:5173
 - Cùng sơ đồ đó trên trình duyệt (chiếu cho thầy cô): http://localhost:5173/__flow/view
 - Phím trong terminal: `r` làm lại từ đầu, `o` mở web, `q` thoát.
