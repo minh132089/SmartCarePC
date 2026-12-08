@@ -92,12 +92,7 @@ export function MaintenanceHub() {
     {dialog === 'health' && !studyDialog && <HealthCheckInfo pc={pc} onClose={close} />}
   </>
 }
-/**
- * Trang phát hành trên GitHub có bộ cài app khay Windows SmartCarePC Helper. Mở trang Releases (không phải link tải thẳng)
- * để vẫn đúng khi tên file có số phiên bản. Minh tự tải bộ cài lên, repo phải public thì người dùng mới xem được.
- */
-const HELPER_RELEASES_URL = 'https://github.com/minh132089/SmartCarePC/releases/latest'
-/** Hộp mở khi bấm Quick health check: kiểm tra những gì (đúng các bước của bài), rồi link tải app để máy tự kiểm tra */
+/** Hộp mở khi bấm Quick health check: kiểm tra những gì (đúng các bước của bài) */
 function HealthCheckInfo({ pc, onClose }: { pc: MaintenancePC | null; onClose: () => void }) {
   const steps = maintenanceSteps('check', null, 'gaming')
   return <Dialog title="Quick health check" onClose={onClose} footer={<><QuietButton onClick={() => useMaintenance.setState({ dialog: 'choose' })}>Back</QuietButton><PrimaryButton disabled={!pc} onClick={() => pc && startMaintenance(pc, 'check')}>Start quick check</PrimaryButton></>}>
@@ -107,12 +102,6 @@ function HealthCheckInfo({ pc, onClose }: { pc: MaintenancePC | null; onClose: (
       <span><strong className="block text-[14px]">{s.title}</strong><span className="text-[13px] text-ink-2">{s.why}</span></span>
     </li>)}</ol>
     {!pc && <p className="mt-3 text-[13px] text-info">Go back and choose the PC that looks most like yours to start the check.</p>}
-    <section className="mt-5 rounded-xl bg-info-bg p-4">
-      <h3 className="text-[15px] font-semibold text-ink">Want your PC to check itself? <span className="font-normal text-ink-3">(Windows, optional)</span></h3>
-      <p className="mt-1 text-[13px] text-ink-2">SmartCarePC Helper is a small free app. It watches temperatures, disk health and unexpected shutdowns, and tells you which guide to follow. It sends nothing unless you take part in the SmartCarePC study.</p>
-      <a href={HELPER_RELEASES_URL} target="_blank" rel="noopener noreferrer" className={`mt-3 inline-block rounded-full bg-accent px-4 py-2 text-[14px] font-medium text-white hover:bg-accent-hover ${focus}`}>Download from GitHub ↗</a>
-      <p className="mt-2 text-[12px] text-ink-3">On the GitHub page, download SmartCarePCHelper-Setup.exe. If Windows says “Windows protected your PC”, click More info, then Run anyway. You can remove it any time from Settings → Apps.</p>
-    </section>
   </Dialog>
 }
 /** Ảnh minh hoạ chung (tạo bằng AI, không có hãng thật) để người không rành so với tản trong máy mình */
@@ -132,7 +121,7 @@ function ChoosePC({ initial, task: firstTask, advised, fromCalendar, onClose }: 
   const lastClean = useMaintenance(s => s.lastClean)
   const setLastClean = useMaintenance(s => s.setLastClean)
   const remember = useMaintenance(s => s.rememberPC)
-  // Bấm Quick health check: mở hộp giới thiệu (cách kiểm tra + link tải app). Giữ máy đã chọn để quay lại hay bắt đầu luôn
+  // Bấm Quick health check: mở hộp giới thiệu cách kiểm tra. Giữ máy đã chọn để quay lại hay bắt đầu luôn
   const openHealth = () => {
     if (selected && !laptop) remember(pc)
     useMaintenance.setState({ dialog: 'health', pending: 'check' })

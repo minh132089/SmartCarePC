@@ -19,13 +19,9 @@ public class ReminderMailer {
 
     private final ObjectProvider<JavaMailSender> sender;
     private final String from;
-    /** Link tải app khay Windows, chỉ có trong email kiểm tra sức khoẻ. Để trống thì bỏ phần này */
-    private final String helperUrl;
 
-    public ReminderMailer(ObjectProvider<JavaMailSender> sender, @Value("${spring.mail.username:}") String from,
-                          @Value("${app.reminders.helper-url:}") String helperUrl) {
+    public ReminderMailer(ObjectProvider<JavaMailSender> sender, @Value("${spring.mail.username:}") String from) {
         this.sender = sender; this.from = from == null ? "" : from.trim();
-        this.helperUrl = helperUrl == null ? "" : helperUrl.trim();
     }
 
     public boolean available() { return !from.isEmpty() && sender.getIfAvailable() != null; }
@@ -59,8 +55,8 @@ public class ReminderMailer {
     }
 
     /**
-     * Vệ sinh bụi, thay keo: chỉ nhắc qua email, kèm dụng cụ cần chuẩn bị và link mở lại bài hướng dẫn trên web.
-     * Kiểm tra sức khoẻ: kèm thêm link tải app SmartCarePC Helper (tuỳ chọn) để máy tự kiểm tra nhiệt độ, ổ cứng.
+     * Nhắc qua email, kèm dụng cụ cần chuẩn bị và link mở lại bài hướng dẫn trên web. Không còn link tải app khay
+     * SmartCarePC Helper (bỏ app phụ ngày 08/12/2026).
      */
     Mail compose(List<Item> items, String stopLink) {
         var first = items.get(0);
@@ -82,15 +78,6 @@ public class ReminderMailer {
             String guide = tools != null ? "The guide shows every step in 3D, from shutting down to closing the case." : "About 5 minutes, with the case closed. No tools needed.";
             text.append("  Open the guide: ").append(i.link()).append("\n");
             body.append("<p style=\"color:#6b7280;font-size:13px;margin:8px 0 0\">").append(guide).append("</p>").append(button(i.link(), "Open the guide")).append("</div>");
-        }
-        if (!helperUrl.isEmpty() && items.stream().anyMatch(i -> i.task().equals("check"))) {
-            text.append("\nWant your PC to check itself? On Windows you can install SmartCarePC Helper (optional, free). It watches temperatures,"
-                + " disk health and unexpected shutdowns, and tells you which guide to follow. Download: ").append(helperUrl)
-                .append("\nWindows may say \"Windows protected your PC\": click More info, then Run anyway.\n");
-            body.append("<div style=\"margin:16px 0;padding:14px;background:#f3f4f6;border-radius:12px\"><strong>Want your PC to check itself?</strong>")
-                .append("<p style=\"font-size:14px;margin:6px 0\">On Windows you can install SmartCarePC Helper (optional, free). It watches temperatures, disk health and unexpected shutdowns, and tells you which guide to follow.</p>")
-                .append("<p style=\"color:#6b7280;font-size:13px;margin:6px 0\">Windows may say “Windows protected your PC”: click More info, then Run anyway.</p>")
-                .append(button(helperUrl, "Download SmartCarePC Helper")).append("</div>");
         }
         text.append("\nIf you already did this, open the guide and press Finish so your next date is updated.\n\nStop these emails: ").append(stopLink).append("\n");
         body.append("<p style=\"color:#6b7280;font-size:13px\">If you already did this, open the guide and press Finish so your next date is updated.</p>")
