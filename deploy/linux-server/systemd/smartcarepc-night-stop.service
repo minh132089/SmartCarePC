@@ -1,0 +1,6 @@
+[Unit]
+Description=SmartCarePC Stop backend and tunnel
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl stop smartcarepc smartcarepc-tunnel

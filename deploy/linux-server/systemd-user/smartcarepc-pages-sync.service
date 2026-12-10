@@ -1,0 +1,6 @@
+[Unit]
+Description=Point smartcarepc.pages.dev at the current SmartCarePC tunnel
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/smartcarepc-pages/sync.sh

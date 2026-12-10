@@ -1,0 +1,21 @@
+[Unit]
+Description=Cloudflare quick tunnel for SmartCarePC backend
+Wants=network-online.target
+After=network-online.target smartcarepc.service
+Requires=smartcarepc.service
+
+[Service]
+Type=simple
+User=smartcarepc
+Group=smartcarepc
+WorkingDirectory=/var/lib/smartcarepc
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8083
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

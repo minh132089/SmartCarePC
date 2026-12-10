@@ -1,0 +1,6 @@
+[Unit]
+Description=SmartCarePC Start backend and tunnel
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl start smartcarepc smartcarepc-tunnel
